@@ -1,0 +1,33 @@
+name: 버그 제보
+description: 예상과 다르게 동작하는 부분을 알려 주세요.
+title: "[버그] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 무엇이 문제였나요?
+      placeholder: |
+        예) 묶음을 드래그했더니 동그라미 하나가 따라오지 않았습니다.
+        1. 동그라미 두 개를 묶습니다.
+        2. 묶음의 빈 곳을 드래그합니다.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 브라우저
+      options:
+        - 크롬
+        - 사파리
+        - 엣지
+        - 파이어폭스
+        - 기타
+    validations:
+      required: true
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: 스크린샷 (선택)

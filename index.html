@@ -101,6 +101,9 @@
   .hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 6px 0 0; }
   .empty { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
   .zoom-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .feedback { display: flex; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .feedback a { color: var(--muted); text-decoration: none; }
+  .feedback a:hover { color: var(--text); text-decoration: underline; }
   @media (max-width: 760px) {
     body { flex-direction: column; }
     aside { width: auto; border-left: none; border-top: 1px solid var(--line); }
@@ -189,6 +192,12 @@
     </div>
     <p class="hint">편집 내용은 이 브라우저에 자동으로 저장됩니다.</p>
   </section>
+
+  <footer class="feedback">
+    <a href="https://github.com/broccolism/graceful-aging/issues/new?template=bug_report.yml" target="_blank" rel="noopener">버그 제보</a>
+    <span aria-hidden="true">·</span>
+    <a href="https://github.com/broccolism/graceful-aging/issues/new?template=feature_request.yml" target="_blank" rel="noopener">기능 제안</a>
+  </footer>
 </aside>
 
 <script>
