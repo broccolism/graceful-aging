@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>버블 매트릭스</title>
+<style>
+  :root {
+    --bg: #f6f6f7;
+    --panel: #ffffff;
+    --line: #e3e3e6;
+    --text: #222222;
+    --muted: #7a7a80;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: flex;
+    font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  main { flex: 1; min-width: 0; overflow: auto; padding: 24px; }
+  #board {
+    display: block;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #board .bubble, #board .group { cursor: grab; }
+  #board.dragging, #board.dragging * { cursor: grabbing; }
+  #board .column-handle { cursor: col-resize; }
+  #board .row-handle { cursor: row-resize; }
+  #board .resize-handle:hover { stroke: rgba(130, 87, 245, 0.22); }
+  #board.resizing-column, #board.resizing-column * { cursor: col-resize; }
+  #board.resizing-row, #board.resizing-row * { cursor: row-resize; }
+  aside {
+    width: 320px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    padding: 20px;
+  }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 10px; }
+  label.field { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  textarea, input[type="text"], select {
+    width: 100%;
+    font: inherit;
+    font-size: 14px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #ffffff;
+    color: var(--text);
+  }
+  textarea { resize: vertical; min-height: 56px; }
+  input[type="range"] { width: 100%; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  .swatch {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  }
+  .swatch.active { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 0 0 2px #ffffff, 0 0 0 4px #222222; }
+  input[type="color"] {
+    width: 28px; height: 28px;
+    padding: 0;
+    border: 1px dashed #b0b0b5;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+  input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+  button {
+    font: inherit;
+    font-size: 14px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #ffffff;
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:hover { background: #f3f3f5; }
+  button.primary { background: #222222; border-color: #222222; color: #ffffff; }
+  button.primary:hover { background: #3a3a3a; }
+  button.danger { color: #d0384b; }
+  .button-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .axis-row { display: grid; grid-template-columns: 1fr 34px; gap: 6px; margin-bottom: 6px; }
+  .axis-row button { padding: 0; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 6px 0 0; }
+  .empty { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0; }
+  .zoom-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  @media (max-width: 760px) {
+    body { flex-direction: column; }
+    aside { width: auto; border-left: none; border-top: 1px solid var(--line); }
+    main { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+</main>
+
+<aside>
+  <section>
+    <h2>동그라미 추가</h2>
+    <textarea id="newText" placeholder="예) 오프라인&#10;모각코"></textarea>
+    <p class="hint">Enter로 추가하고, Shift+Enter로 줄을 바꿉니다.</p>
+    <div class="swatches" id="newSwatches"></div>
+    <button class="primary" id="addButton">추가</button>
+  </section>
+
+  <section id="selectedSection">
+    <h2 id="selectedHeading">선택</h2>
+
+    <div id="singleBody">
+      <textarea id="editText"></textarea>
+      <div class="swatches" id="editSwatches"></div>
+      <label class="field" for="editRadius">크기</label>
+      <input type="range" id="editRadius" min="40" max="160" step="2">
+      <label class="field" for="editGroup">묶음</label>
+      <select id="editGroup"></select>
+      <div class="button-row">
+        <button id="duplicateButton">복제</button>
+        <button class="danger" id="deleteButton">삭제</button>
+      </div>
+      <p class="hint">동그라미를 더블클릭하면 글자를 바로 고칠 수 있습니다. Delete 키로도 지울 수 있습니다.</p>
+    </div>
+
+    <div id="multiBody">
+      <p class="empty" id="multiCount"></p>
+      <div class="button-row">
+        <button class="primary" id="groupButton">묶기</button>
+        <button class="danger" id="deleteManyButton">모두 삭제</button>
+      </div>
+      <p class="hint">Shift+클릭으로 동그라미를 더 고르거나 뺄 수 있습니다. 고른 동그라미 중 하나를 드래그하면 함께 움직입니다.</p>
+    </div>
+
+    <div id="groupBody">
+      <label class="field" for="groupTitle">묶음 이름</label>
+      <input type="text" id="groupTitle" placeholder="비워 두면 이름 없이 표시합니다">
+      <label class="field">묶음 색상</label>
+      <div class="swatches" id="groupSwatches"></div>
+      <div class="button-row">
+        <button id="ungroupButton">묶음 풀기</button>
+        <button class="danger" id="deleteGroupButton">동그라미까지 삭제</button>
+      </div>
+      <p class="hint">묶음의 빈 곳을 드래그하면 묶음 전체가 움직입니다. 동그라미를 빼거나 다른 묶음으로 옮기려면, 동그라미를 선택한 뒤 '묶음' 항목을 바꿉니다.</p>
+    </div>
+
+    <p class="empty" id="selectedEmpty">보드에서 동그라미를 클릭하면 글자, 색상, 크기를 바꿀 수 있습니다. Shift+클릭으로 여러 개를 고르면 하나로 묶을 수 있습니다.</p>
+  </section>
+
+  <section>
+    <h2>가로 항목 (열)</h2>
+    <div id="columnList"></div>
+    <button id="addColumnButton">+ 열 추가</button>
+  </section>
+
+  <section>
+    <h2>세로 항목 (행)</h2>
+    <div id="rowList"></div>
+    <button id="addRowButton">+ 행 추가</button>
+    <p class="hint">열과 행의 크기는 보드에서 경계선을 드래그해서 조절합니다. 맨 오른쪽과 맨 아래 경계도 잡을 수 있습니다.</p>
+  </section>
+
+  <section>
+    <h2>보기와 저장</h2>
+    <div class="zoom-row">
+      <span>확대</span>
+      <input type="range" id="zoom" min="30" max="100" step="5">
+      <span id="zoomLabel"></span>
+    </div>
+    <div class="button-row">
+      <button class="primary" id="exportButton">PNG로 저장</button>
+      <button class="danger" id="resetButton">초기화</button>
+    </div>
+    <p class="hint">편집 내용은 이 브라우저에 자동으로 저장됩니다.</p>
+  </section>
+</aside>
+
+<script>
+  const STORAGE_KEY = 'bubble-matrix-v1';
+  const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+  const FONT_FAMILY = 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  const PALETTE = [
+    { name: '보라', hex: '#8257F5' },
+    { name: '분홍', hex: '#EC7A95' },
+    { name: '주황', hex: '#EF8B5E' },
+    { name: '살구', hex: '#F2AD62' },
+    { name: '노랑', hex: '#F5C562' },
+    { name: '연두', hex: '#77CF8A' },
+    { name: '초록', hex: '#58936A' },
+    { name: '파랑', hex: '#5B87F5' },
+    { name: '회색', hex: '#616161' },
+  ];
+  // 묶음 배경은 동그라미 색상의 옅은 톤을 쓴다.
+  const GROUP_PALETTE = [
+    { name: '연보라', hex: '#ECE5FE' },
+    { name: '연분홍', hex: '#FCE6EC' },
+    { name: '연주황', hex: '#FDE9DF' },
+    { name: '연살구', hex: '#FDF0DF' },
+    { name: '연노랑', hex: '#FEF5DD' },
+    { name: '연두', hex: '#E1F5E4' },
+    { name: '연초록', hex: '#DCEBE0' },
+    { name: '연파랑', hex: '#E3EBFE' },
+    { name: '연회색', hex: '#EDEDED' },
+  ];
+  const DEFAULT_GROUP_COLOR = '#E1F5E4';
+  const LAYOUT = {
+    marginLeft: 70,
+    marginTop: 45,
+    rowHeaderWidth: 165,
+    columnHeaderHeight: 80,
+    gap: 4,
+    arrowLength: 26,
+    marginRight: 40,
+    marginBottom: 40,
+  };
+  const GROUP_LAYOUT = {
+    paddingX: 44,
+    paddingY: 30,
+    titleSpace: 50,
+    titleFontSize: 28,
+    maxCorner: 130,
+  };
+  const HEADER_FILL = '#F4F4F4';
+  const HEADER_TEXT = '#222222';
+  const LINE_COLOR = '#BDBDBD';
+  const DEFAULT_RADIUS = 76;
+  const MIN_CELL_SIZE = 120;
+  const ACTIVE_HANDLE_STROKE = 'rgba(130, 87, 245, 0.35)';
+  const NEW_GROUP_OPTION = '__new__';
+
+  const board = document.getElementById('board');
+  const editText = document.getElementById('editText');
+  const editRadius = document.getElementById('editRadius');
+  const editGroup = document.getElementById('editGroup');
+  const groupTitle = document.getElementById('groupTitle');
+  const newText = document.getElementById('newText');
+  const zoomInput = document.getElementById('zoom');
+
+  let state = loadState();
+  let selection = { bubbleIds: [], groupId: null };
+  let newColor = PALETTE[0].hex;
+  let drag = null;
+
+  function createId(prefix) {
+    return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function defaultState() {
+    return {
+      zoom: 60,
+      columns: [
+        { id: createId('col'), label: 'INPUT', width: 444 },
+        { id: createId('col'), label: 'OUTPUT', width: 444 },
+        { id: createId('col'), label: '못해봄!!!! 아쉬움.', width: 444 },
+      ],
+      rows: [
+        { id: createId('row'), label: '예상했던 일', height: 444 },
+        { id: createId('row'), label: '예상에 없던 일', height: 636 },
+      ],
+      bubbles: [],
+      groups: [],
+    };
+  }
+
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved && Array.isArray(saved.columns) && Array.isArray(saved.rows) && Array.isArray(saved.bubbles)
+          && saved.columns.length > 0 && saved.rows.length > 0) {
+        return { zoom: 60, ...saved, groups: Array.isArray(saved.groups) ? saved.groups : [] };
+      }
+    } catch (error) {
+      // 저장소를 쓸 수 없는 환경이면 기본값으로 시작한다.
+    }
+    return defaultState();
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      // 저장 실패는 무시한다.
+    }
+  }
+
+  function svgElement(tag, attributes, parent) {
+    const element = document.createElementNS(SVG_NAMESPACE, tag);
+    Object.entries(attributes || {}).forEach(([name, value]) => element.setAttribute(name, value));
+    if (parent) parent.appendChild(element);
+    return element;
+  }
+
+  // 글자 폭을 em 단위로 대략 추정한다. 한글은 약 0.92em, 영문/숫자는 더 좁다.
+  function measureEm(text) {
+    let total = 0;
+    for (const character of text) {
+      if (character === ' ') total += 0.3;
+      else if (/[A-Z0-9]/.test(character)) total += 0.66;
+      else if (character.charCodeAt(0) < 128) total += 0.55;
+      else total += 0.92;
+    }
+    return total;
+  }
+
+  function wrapByWidth(text, maxEm) {
+    const lines = [];
+    text.split('\n').forEach((paragraph) => {
+      let current = '';
+      paragraph.split(' ').forEach((word) => {
+        const candidate = current ? current + ' ' + word : word;
+        if (current && measureEm(candidate) > maxEm) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = candidate;
+        }
+      });
+      lines.push(current);
+    });
+    return lines;
+  }
+
+  function appendLines(parent, lines, centerX, centerY, fontSize, attributes) {
+    const textElement = svgElement('text', {
+      x: centerX,
+      'text-anchor': 'middle',
+      'dominant-baseline': 'central',
+      'font-size': fontSize,
+      'font-family': FONT_FAMILY,
+      ...attributes,
+    }, parent);
+    const lineHeight = fontSize * 1.28;
+    const firstY = centerY - ((lines.length - 1) * lineHeight) / 2;
+    lines.forEach((line, index) => {
+      const tspan = svgElement('tspan', { x: centerX, y: firstY + index * lineHeight }, textElement);
+      tspan.textContent = line;
+    });
+    return textElement;
+  }
+
+  /* ---------- 선택과 묶음 상태 ---------- */
+
+  function findBubble(id) {
+    return state.bubbles.find((bubble) => bubble.id === id) || null;
+  }
+
+  function findGroup(id) {
+    return state.groups.find((group) => group.id === id) || null;
+  }
+
+  function groupOfBubble(bubbleId) {
+    return state.groups.find((group) => group.memberIds.includes(bubbleId)) || null;
+  }
+
+  function isBubbleSelected(id) {
+    return selection.bubbleIds.includes(id);
+  }
+
+  function selectedBubbles() {
+    return state.bubbles.filter((bubble) => isBubbleSelected(bubble.id));
+  }
+
+  function setSelection(bubbleIds, groupId) {
+    selection = { bubbleIds, groupId: groupId || null };
+    renderBoard();
+    renderSelectedPanel();
+  }
+
+  // 동그라미를 모든 묶음에서 빼고, 비어 버린 묶음은 지운다.
+  function removeFromGroups(bubbleIds) {
+    state.groups.forEach((group) => {
+      group.memberIds = group.memberIds.filter((memberId) => !bubbleIds.includes(memberId));
+    });
+    state.groups = state.groups.filter((group) => group.memberIds.length > 0);
+  }
+
+  function createGroup(bubbleIds) {
+    removeFromGroups(bubbleIds);
+    const group = { id: createId('group'), title: '새 묶음', color: DEFAULT_GROUP_COLOR, memberIds: bubbleIds.slice() };
+    state.groups.push(group);
+    setSelection([], group.id);
+    groupTitle.focus();
+    groupTitle.select();
+  }
+
+  function deleteBubbles(bubbleIds) {
+    state.bubbles = state.bubbles.filter((bubble) => !bubbleIds.includes(bubble.id));
+    removeFromGroups(bubbleIds);
+    setSelection([], null);
+  }
+
+  /* ---------- 보드 그리기 ---------- */
+
+  function computeGeometry() {
+    const gridLeft = LAYOUT.marginLeft + LAYOUT.rowHeaderWidth + LAYOUT.gap;
+    const gridTop = LAYOUT.marginTop + LAYOUT.columnHeaderHeight + LAYOUT.gap;
+    const columnStarts = [];
+    let cursor = gridLeft;
+    state.columns.forEach((column) => {
+      columnStarts.push(cursor);
+      cursor += column.width;
+    });
+    const gridRight = cursor;
+    const rowStarts = [];
+    cursor = gridTop;
+    state.rows.forEach((row) => {
+      rowStarts.push(cursor);
+      cursor += row.height;
+    });
+    const gridBottom = cursor;
+
+    let contentRight = gridRight + LAYOUT.arrowLength;
+    let contentBottom = gridBottom + LAYOUT.arrowLength;
+    state.bubbles.forEach((bubble) => {
+      contentRight = Math.max(contentRight, bubble.cx + bubble.radius);
+      contentBottom = Math.max(contentBottom, bubble.cy + bubble.radius);
+    });
+    return {
+      gridLeft, gridTop, gridRight, gridBottom, columnStarts, rowStarts,
+      totalWidth: Math.ceil(contentRight + LAYOUT.marginRight),
+      totalHeight: Math.ceil(contentBottom + LAYOUT.marginBottom),
+    };
+  }
+
+  // 묶음 영역은 속한 동그라미를 모두 감싸도록 자동으로 맞춘다.
+  function computeGroupBox(group) {
+    const members = state.bubbles.filter((bubble) => group.memberIds.includes(bubble.id));
+    if (members.length === 0) return null;
+    const titleSpace = group.title.trim() ? GROUP_LAYOUT.titleSpace : 0;
+    const left = Math.min(...members.map((bubble) => bubble.cx - bubble.radius)) - GROUP_LAYOUT.paddingX;
+    const right = Math.max(...members.map((bubble) => bubble.cx + bubble.radius)) + GROUP_LAYOUT.paddingX;
+    const top = Math.min(...members.map((bubble) => bubble.cy - bubble.radius)) - GROUP_LAYOUT.paddingY - titleSpace;
+    const bottom = Math.max(...members.map((bubble) => bubble.cy + bubble.radius)) + GROUP_LAYOUT.paddingY;
+    const width = right - left;
+    const height = bottom - top;
+    return { left, top, width, height, titleSpace, corner: Math.min(width / 2, height / 2, GROUP_LAYOUT.maxCorner) };
+  }
+
+  function renderGroup(group, parent) {
+    const box = computeGroupBox(group);
+    if (!box) return;
+    const groupElement = svgElement('g', { class: 'group', 'data-group-id': group.id }, parent);
+    if (selection.groupId === group.id) {
+      svgElement('rect', {
+        class: 'ui-only',
+        x: box.left - 7, y: box.top - 7, width: box.width + 14, height: box.height + 14, rx: box.corner + 7,
+        fill: 'none', stroke: '#222222', 'stroke-width': 2.5, 'stroke-dasharray': '7 6',
+      }, groupElement);
+    }
+    svgElement('rect', {
+      x: box.left, y: box.top, width: box.width, height: box.height, rx: box.corner, fill: group.color,
+    }, groupElement);
+    if (box.titleSpace) {
+      appendLines(groupElement, [group.title.trim()], box.left + box.width / 2,
+        box.top + GROUP_LAYOUT.paddingY * 0.5 + box.titleSpace / 2, GROUP_LAYOUT.titleFontSize,
+        { fill: HEADER_TEXT, 'font-weight': 500 });
+    }
+  }
+
+  function renderBubble(bubble, parent) {
+    const group = svgElement('g', {
+      class: 'bubble',
+      'data-id': bubble.id,
+      transform: `translate(${bubble.cx} ${bubble.cy})`,
+    }, parent);
+    if (isBubbleSelected(bubble.id)) {
+      svgElement('circle', {
+        class: 'ui-only',
+        r: bubble.radius + 7,
+        fill: 'none',
+        stroke: '#222222',
+        'stroke-width': 2.5,
+        'stroke-dasharray': '7 6',
+      }, group);
+    }
+    svgElement('circle', { r: bubble.radius, fill: bubble.color }, group);
+
+    const lines = bubble.text.split('\n');
+    const widestEm = Math.max(1, ...lines.map((line) => measureEm(line)));
+    const fontSize = Math.min(
+      bubble.radius * 0.37,
+      (bubble.radius * 1.62) / widestEm,
+      (bubble.radius * 1.5) / (lines.length * 1.28),
+    );
+    appendLines(group, lines, 0, 0, fontSize, { fill: '#FFFFFF', 'font-weight': 500 });
+  }
+
+  function renderBoard() {
+    const geometry = computeGeometry();
+    board.replaceChildren();
+    board.setAttribute('viewBox', `0 0 ${geometry.totalWidth} ${geometry.totalHeight}`);
+    board.setAttribute('width', Math.round((geometry.totalWidth * state.zoom) / 100));
+    board.setAttribute('height', Math.round((geometry.totalHeight * state.zoom) / 100));
+    board.setAttribute('font-family', FONT_FAMILY);
+
+    const defs = svgElement('defs', {}, board);
+    const marker = svgElement('marker', {
+      id: 'arrowHead', viewBox: '0 0 12 12', refX: 10, refY: 6,
+      markerWidth: 18, markerHeight: 18, orient: 'auto', markerUnits: 'userSpaceOnUse',
+    }, defs);
+    svgElement('path', {
+      d: 'M1 1 L11 6 L1 11', fill: 'none', stroke: LINE_COLOR,
+      'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    }, marker);
+
+    svgElement('rect', {
+      class: 'background', x: 0, y: 0,
+      width: geometry.totalWidth, height: geometry.totalHeight, fill: '#FFFFFF',
+    }, board);
+
+    state.columns.forEach((column, index) => {
+      const isLast = index === state.columns.length - 1;
+      const width = column.width - (isLast ? 0 : LAYOUT.gap);
+      const left = geometry.columnStarts[index];
+      svgElement('rect', {
+        x: left, y: LAYOUT.marginTop, width, height: LAYOUT.columnHeaderHeight, fill: HEADER_FILL,
+      }, board);
+      const fontSize = 30;
+      appendLines(board, wrapByWidth(column.label, (width - 24) / fontSize),
+        left + width / 2, LAYOUT.marginTop + LAYOUT.columnHeaderHeight / 2, fontSize, { fill: HEADER_TEXT });
+    });
+
+    state.rows.forEach((row, index) => {
+      const isLast = index === state.rows.length - 1;
+      const height = row.height - (isLast ? 0 : LAYOUT.gap);
+      const top = geometry.rowStarts[index];
+      svgElement('rect', {
+        x: LAYOUT.marginLeft, y: top, width: LAYOUT.rowHeaderWidth, height, fill: HEADER_FILL,
+      }, board);
+      const fontSize = 28;
+      appendLines(board, wrapByWidth(row.label, (LAYOUT.rowHeaderWidth - 16) / fontSize),
+        LAYOUT.marginLeft + LAYOUT.rowHeaderWidth / 2, top + height / 2, fontSize, { fill: HEADER_TEXT });
+    });
+
+    for (let index = 1; index < state.columns.length; index += 1) {
+      const lineX = geometry.columnStarts[index] - LAYOUT.gap / 2;
+      svgElement('line', {
+        x1: lineX, y1: geometry.gridTop, x2: lineX, y2: geometry.gridBottom + LAYOUT.arrowLength,
+        stroke: LINE_COLOR, 'stroke-width': 2, 'marker-end': 'url(#arrowHead)',
+      }, board);
+    }
+    for (let index = 1; index < state.rows.length; index += 1) {
+      const lineY = geometry.rowStarts[index] - LAYOUT.gap / 2;
+      svgElement('line', {
+        x1: geometry.gridLeft, y1: lineY, x2: geometry.gridRight + LAYOUT.arrowLength, y2: lineY,
+        stroke: LINE_COLOR, 'stroke-width': 2, 'marker-end': 'url(#arrowHead)',
+      }, board);
+    }
+
+    // 크기 조절용 투명 손잡이. 묶음과 동그라미보다 아래에 그려서 그쪽 드래그가 우선한다.
+    const handleLayer = svgElement('g', { class: 'ui-only' }, board);
+    const isResizing = (item) => drag && drag.type === 'resize' && drag.item === item;
+    state.columns.forEach((column, index) => {
+      const isLast = index === state.columns.length - 1;
+      const lineX = geometry.columnStarts[index] + column.width - (isLast ? 0 : LAYOUT.gap / 2);
+      svgElement('line', {
+        class: 'resize-handle column-handle', 'data-index': index,
+        x1: lineX, y1: LAYOUT.marginTop, x2: lineX, y2: geometry.gridBottom,
+        stroke: isResizing(column) ? ACTIVE_HANDLE_STROKE : 'transparent', 'stroke-width': 18,
+      }, handleLayer);
+    });
+    state.rows.forEach((row, index) => {
+      const isLast = index === state.rows.length - 1;
+      const lineY = geometry.rowStarts[index] + row.height - (isLast ? 0 : LAYOUT.gap / 2);
+      svgElement('line', {
+        class: 'resize-handle row-handle', 'data-index': index,
+        x1: LAYOUT.marginLeft, y1: lineY, x2: geometry.gridRight, y2: lineY,
+        stroke: isResizing(row) ? ACTIVE_HANDLE_STROKE : 'transparent', 'stroke-width': 18,
+      }, handleLayer);
+    });
+
+    const groupLayer = svgElement('g', { class: 'groups' }, board);
+    state.groups.forEach((group) => renderGroup(group, groupLayer));
+
+    const bubbleLayer = svgElement('g', { class: 'bubbles' }, board);
+    state.bubbles.forEach((bubble) => renderBubble(bubble, bubbleLayer));
+
+    saveState();
+  }
+
+  /* ---------- 패널 ---------- */
+
+  function renderSwatches(container, palette, activeColor, onPick) {
+    container.replaceChildren();
+    palette.forEach((color) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'swatch' + (color.hex.toLowerCase() === activeColor.toLowerCase() ? ' active' : '');
+      button.style.background = color.hex;
+      button.title = color.name;
+      button.addEventListener('click', () => onPick(color.hex, false));
+      container.appendChild(button);
+    });
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    picker.title = '직접 고르기';
+    picker.value = activeColor;
+    picker.addEventListener('input', () => onPick(picker.value, true));
+    container.appendChild(picker);
+  }
+
+  function renderGroupOptions(bubble) {
+    editGroup.replaceChildren();
+    editGroup.add(new Option('묶지 않음', ''));
+    state.groups.forEach((group, index) => {
+      editGroup.add(new Option(group.title.trim() || `이름 없는 묶음 ${index + 1}`, group.id));
+    });
+    editGroup.add(new Option('+ 새 묶음 만들기', NEW_GROUP_OPTION));
+    const currentGroup = groupOfBubble(bubble.id);
+    editGroup.value = currentGroup ? currentGroup.id : '';
+  }
+
+  function renderSelectedPanel() {
+    const bubbles = selectedBubbles();
+    const group = findGroup(selection.groupId);
+    let mode = 'none';
+    if (group) mode = 'group';
+    else if (bubbles.length === 1) mode = 'single';
+    else if (bubbles.length > 1) mode = 'multi';
+
+    document.getElementById('singleBody').hidden = mode !== 'single';
+    document.getElementById('multiBody').hidden = mode !== 'multi';
+    document.getElementById('groupBody').hidden = mode !== 'group';
+    document.getElementById('selectedEmpty').hidden = mode !== 'none';
+    document.getElementById('selectedHeading').textContent = {
+      none: '선택',
+      single: '선택한 동그라미',
+      multi: '선택한 동그라미 여러 개',
+      group: '선택한 묶음',
+    }[mode];
+
+    if (mode === 'single') {
+      const bubble = bubbles[0];
+      if (document.activeElement !== editText) editText.value = bubble.text;
+      editRadius.value = bubble.radius;
+      renderGroupOptions(bubble);
+      renderSwatches(document.getElementById('editSwatches'), PALETTE, bubble.color, (hex, fromPicker) => {
+        bubble.color = hex;
+        renderBoard();
+        if (!fromPicker) renderSelectedPanel();
+      });
+    } else if (mode === 'multi') {
+      document.getElementById('multiCount').textContent = `동그라미 ${bubbles.length}개를 골랐습니다.`;
+    } else if (mode === 'group') {
+      if (document.activeElement !== groupTitle) groupTitle.value = group.title;
+      renderSwatches(document.getElementById('groupSwatches'), GROUP_PALETTE, group.color, (hex, fromPicker) => {
+        group.color = hex;
+        renderBoard();
+        if (!fromPicker) renderSelectedPanel();
+      });
+    }
+  }
+
+  function renderNewSwatches() {
+    renderSwatches(document.getElementById('newSwatches'), PALETTE, newColor, (hex) => {
+      newColor = hex;
+      renderNewSwatches();
+    });
+  }
+
+  function renderAxisList(listElement, items) {
+    listElement.replaceChildren();
+    items.forEach((item) => {
+      const rowElement = document.createElement('div');
+      rowElement.className = 'axis-row';
+
+      const labelInput = document.createElement('input');
+      labelInput.type = 'text';
+      labelInput.value = item.label;
+      labelInput.addEventListener('input', () => {
+        item.label = labelInput.value;
+        renderBoard();
+      });
+
+      const removeButton = document.createElement('button');
+      removeButton.type = 'button';
+      removeButton.className = 'danger';
+      removeButton.textContent = '×';
+      removeButton.title = '삭제';
+      removeButton.disabled = items.length <= 1;
+      removeButton.addEventListener('click', () => {
+        items.splice(items.indexOf(item), 1);
+        renderAxisLists();
+        renderBoard();
+      });
+
+      rowElement.append(labelInput, removeButton);
+      listElement.appendChild(rowElement);
+    });
+  }
+
+  function renderAxisLists() {
+    renderAxisList(document.getElementById('columnList'), state.columns);
+    renderAxisList(document.getElementById('rowList'), state.rows);
+  }
+
+  function addBubble() {
+    const text = newText.value.trim();
+    if (!text) {
+      newText.focus();
+      return;
+    }
+    const geometry = computeGeometry();
+    const offset = (state.bubbles.length % 6) * 26;
+    const bubble = {
+      id: createId('bubble'),
+      text,
+      color: newColor,
+      radius: DEFAULT_RADIUS,
+      cx: geometry.columnStarts[0] + state.columns[0].width / 2 + offset,
+      cy: geometry.rowStarts[0] + state.rows[0].height / 2 + offset,
+    };
+    state.bubbles.push(bubble);
+    newText.value = '';
+    setSelection([bubble.id], null);
+  }
+
+  /* ---------- 보드 조작 ---------- */
+
+  function toBoardPoint(event) {
+    const point = board.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    return point.matrixTransform(board.getScreenCTM().inverse());
+  }
+
+  function startMove(event, bubbleIds, collapseTo) {
+    const point = toBoardPoint(event);
+    drag = {
+      type: 'move',
+      moved: false,
+      collapseTo,
+      startX: point.x,
+      startY: point.y,
+      items: state.bubbles
+        .filter((bubble) => bubbleIds.includes(bubble.id))
+        .map((bubble) => ({ bubble, startCx: bubble.cx, startCy: bubble.cy })),
+    };
+    board.setPointerCapture(event.pointerId);
+    board.classList.add('dragging');
+  }
+
+  function startResize(event, handle) {
+    const isColumn = handle.classList.contains('column-handle');
+    const item = (isColumn ? state.columns : state.rows)[Number(handle.dataset.index)];
+    const sizeKey = isColumn ? 'width' : 'height';
+    const axisKey = isColumn ? 'cx' : 'cy';
+    const boundary = Number(handle.getAttribute(isColumn ? 'x1' : 'y1'));
+    const point = toBoardPoint(event);
+    // 선 너머에 있는 동그라미는 선과 함께 움직여서 칸 안의 위치를 유지한다.
+    drag = {
+      type: 'resize', item, isColumn, sizeKey, axisKey, moved: false,
+      startPointer: isColumn ? point.x : point.y,
+      startSize: item[sizeKey],
+      followers: state.bubbles
+        .filter((bubble) => bubble[axisKey] > boundary)
+        .map((bubble) => ({ bubble, start: bubble[axisKey] })),
+    };
+    board.setPointerCapture(event.pointerId);
+    board.classList.add(isColumn ? 'resizing-column' : 'resizing-row');
+    renderBoard();
+  }
+
+  board.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const bubbleElement = event.target.closest('.bubble');
+    const groupElement = event.target.closest('.group');
+    const handle = event.target.closest('.resize-handle');
+
+    if (bubbleElement) {
+      const bubble = findBubble(bubbleElement.dataset.id);
+      if (!bubble) return;
+      if (event.shiftKey) {
+        const nextIds = isBubbleSelected(bubble.id)
+          ? selection.bubbleIds.filter((selectedId) => selectedId !== bubble.id)
+          : [...selection.bubbleIds, bubble.id];
+        setSelection(nextIds, null);
+        return;
+      }
+      // 잡은 동그라미를 맨 앞으로 올린다.
+      state.bubbles.splice(state.bubbles.indexOf(bubble), 1);
+      state.bubbles.push(bubble);
+      const inMultiSelection = isBubbleSelected(bubble.id) && selection.bubbleIds.length > 1;
+      if (inMultiSelection) {
+        startMove(event, selection.bubbleIds, bubble.id);
+        renderBoard();
+      } else {
+        startMove(event, [bubble.id], null);
+        setSelection([bubble.id], null);
+      }
+      return;
+    }
+
+    if (groupElement) {
+      const group = findGroup(groupElement.dataset.groupId);
+      if (!group) return;
+      state.groups.splice(state.groups.indexOf(group), 1);
+      state.groups.push(group);
+      startMove(event, group.memberIds, null);
+      setSelection([], group.id);
+      return;
+    }
+
+    if (handle) {
+      startResize(event, handle);
+      return;
+    }
+
+    if (selection.bubbleIds.length > 0 || selection.groupId) setSelection([], null);
+  });
+
+  board.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    const point = toBoardPoint(event);
+    if (drag.type === 'resize') {
+      const pointerNow = drag.isColumn ? point.x : point.y;
+      const newSize = Math.max(MIN_CELL_SIZE, Math.round(drag.startSize + pointerNow - drag.startPointer));
+      const delta = newSize - drag.startSize;
+      drag.item[drag.sizeKey] = newSize;
+      drag.followers.forEach((follower) => {
+        follower.bubble[drag.axisKey] = follower.start + delta;
+      });
+    } else {
+      const deltaX = point.x - drag.startX;
+      const deltaY = point.y - drag.startY;
+      if (!drag.moved && Math.hypot(deltaX, deltaY) < 2) return;
+      drag.items.forEach((entry) => {
+        entry.bubble.cx = Math.round(entry.startCx + deltaX);
+        entry.bubble.cy = Math.round(entry.startCy + deltaY);
+      });
+    }
+    drag.moved = true;
+    renderBoard();
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    const finished = drag;
+    drag = null;
+    board.classList.remove('dragging', 'resizing-column', 'resizing-row');
+    // 여러 개를 고른 상태에서 하나를 움직이지 않고 클릭만 했다면 그 하나만 남긴다.
+    if (finished.type === 'move' && !finished.moved && finished.collapseTo) {
+      setSelection([finished.collapseTo], null);
+      return;
+    }
+    renderBoard();
+  }
+  board.addEventListener('pointerup', endDrag);
+  board.addEventListener('pointercancel', endDrag);
+
+  board.addEventListener('dblclick', () => {
+    if (selection.groupId) {
+      groupTitle.focus();
+      groupTitle.select();
+    } else if (selection.bubbleIds.length === 1) {
+      editText.focus();
+      editText.select();
+    }
+  });
+
+  /* ---------- 패널 입력 ---------- */
+
+  editText.addEventListener('input', () => {
+    const bubble = selectedBubbles()[0];
+    if (!bubble) return;
+    bubble.text = editText.value;
+    renderBoard();
+  });
+
+  editRadius.addEventListener('input', () => {
+    const bubble = selectedBubbles()[0];
+    if (!bubble) return;
+    bubble.radius = Number(editRadius.value);
+    renderBoard();
+  });
+
+  editGroup.addEventListener('change', () => {
+    const bubble = selectedBubbles()[0];
+    if (!bubble) return;
+    if (editGroup.value === NEW_GROUP_OPTION) {
+      createGroup([bubble.id]);
+      return;
+    }
+    removeFromGroups([bubble.id]);
+    const target = findGroup(editGroup.value);
+    if (target) target.memberIds.push(bubble.id);
+    renderBoard();
+    renderSelectedPanel();
+  });
+
+  document.getElementById('duplicateButton').addEventListener('click', () => {
+    const bubble = selectedBubbles()[0];
+    if (!bubble) return;
+    const copy = { ...bubble, id: createId('bubble'), cx: bubble.cx + 30, cy: bubble.cy + 30 };
+    state.bubbles.push(copy);
+    setSelection([copy.id], null);
+  });
+
+  document.getElementById('deleteButton').addEventListener('click', () => deleteBubbles(selection.bubbleIds));
+  document.getElementById('deleteManyButton').addEventListener('click', () => deleteBubbles(selection.bubbleIds));
+  document.getElementById('groupButton').addEventListener('click', () => createGroup(selection.bubbleIds));
+
+  groupTitle.addEventListener('input', () => {
+    const group = findGroup(selection.groupId);
+    if (!group) return;
+    group.title = groupTitle.value;
+    renderBoard();
+  });
+
+  document.getElementById('ungroupButton').addEventListener('click', () => {
+    const group = findGroup(selection.groupId);
+    if (!group) return;
+    state.groups.splice(state.groups.indexOf(group), 1);
+    setSelection(group.memberIds.slice(), null);
+  });
+
+  document.getElementById('deleteGroupButton').addEventListener('click', () => {
+    const group = findGroup(selection.groupId);
+    if (!group) return;
+    if (!confirm(`묶음과 그 안의 동그라미 ${group.memberIds.length}개를 모두 지울까요?`)) return;
+    deleteBubbles(group.memberIds.slice());
+  });
+
+  document.getElementById('addButton').addEventListener('click', addBubble);
+
+  newText.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      addBubble();
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    const tagName = document.activeElement ? document.activeElement.tagName : '';
+    if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') return;
+    const hasSelection = selection.bubbleIds.length > 0 || selection.groupId;
+    if ((event.key === 'Delete' || event.key === 'Backspace') && hasSelection) {
+      event.preventDefault();
+      if (selection.bubbleIds.length > 0) {
+        deleteBubbles(selection.bubbleIds);
+      } else {
+        // 묶음만 고른 상태에서는 동그라미를 남기고 묶음만 푼다.
+        document.getElementById('ungroupButton').click();
+      }
+    } else if (event.key === 'Escape' && hasSelection) {
+      setSelection([], null);
+    }
+  });
+
+  document.getElementById('addColumnButton').addEventListener('click', () => {
+    state.columns.push({ id: createId('col'), label: '새 항목', width: 444 });
+    renderAxisLists();
+    renderBoard();
+  });
+
+  document.getElementById('addRowButton').addEventListener('click', () => {
+    state.rows.push({ id: createId('row'), label: '새 항목', height: 444 });
+    renderAxisLists();
+    renderBoard();
+  });
+
+  function applyZoom() {
+    zoomInput.value = state.zoom;
+    document.getElementById('zoomLabel').textContent = state.zoom + '%';
+  }
+  zoomInput.addEventListener('input', () => {
+    state.zoom = Number(zoomInput.value);
+    applyZoom();
+    renderBoard();
+  });
+
+  document.getElementById('resetButton').addEventListener('click', () => {
+    if (!confirm('모든 동그라미와 묶음, 항목을 지우고 기본값으로 되돌릴까요?')) return;
+    state = defaultState();
+    applyZoom();
+    renderAxisLists();
+    setSelection([], null);
+  });
+
+  document.getElementById('exportButton').addEventListener('click', () => {
+    const clone = board.cloneNode(true);
+    clone.querySelectorAll('.ui-only').forEach((node) => node.remove());
+    const viewBox = board.viewBox.baseVal;
+    const scale = 2;
+    clone.setAttribute('width', viewBox.width * scale);
+    clone.setAttribute('height', viewBox.height * scale);
+    const markup = new XMLSerializer().serializeToString(clone);
+    const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = viewBox.width * scale;
+      canvas.height = viewBox.height * scale;
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#FFFFFF';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'bubble-matrix.png';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }, 'image/png');
+    };
+    image.src = url;
+  });
+
+  applyZoom();
+  renderNewSwatches();
+  renderAxisLists();
+  renderBoard();
+  renderSelectedPanel();
+</script>
+</body>
+</html>
